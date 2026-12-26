@@ -5,7 +5,7 @@
 import { DUCK, BEAR, AXOLOTL, sprite } from './sprites.js';
 
 // Bei jeder Änderung erhöhen (zusammen mit VERSION in sw.js)
-const APP_VERSION = 6;
+const APP_VERSION = 7;
 document.documentElement.dataset.app = APP_VERSION;
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -29,9 +29,9 @@ const MEALS = [
     icon: '<path d="M12 7c-3-2-7 0-7 4.5S8 21 12 19c4 2 7-3 7-7.5S15 5 12 7z"/><path d="M12 7c0-2 1-3.5 3-4"/>' },
 ];
 const MODELS = [
-  { id: 'claude-opus-5-6', name: 'Claude Opus 5.6 – am genauesten', cost: 'ca. 3–6 Cent pro Foto' },
-  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6 – ausgewogen', cost: 'ca. 1–3 Cent pro Foto' },
-  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5 – am günstigsten', cost: 'unter 1 Cent pro Foto' },
+  { id: 'claude-opus-5-6', name: 'Claude Opus 5.6 – am genauesten', cost: 'ca. 3–6 Cent pro Schätzung' },
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6 – ausgewogen', cost: 'ca. 1–3 Cent pro Schätzung' },
+  { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5 – am günstigsten', cost: 'unter 1 Cent pro Schätzung' },
 ];
 const THEMES = [
   { id: 'gruen', name: 'Grün', a: '#e1eacd', b: '#c5d8a8' },
@@ -1033,7 +1033,7 @@ function openSettings() {
   };
   ['#sC', '#sP', '#sF'].forEach((id) => $(id, body).addEventListener('input', splitCheck));
   splitCheck();
-  const modelHelp = () => { $('#modelHelp').textContent = 'Kosten grob: ' + MODELS.find((m) => m.id === $('#sModel').value).cost + ', Text-Schätzungen deutlich weniger.'; };
+  const modelHelp = () => { $('#modelHelp').textContent = 'Kosten grob: ' + MODELS.find((m) => m.id === $('#sModel').value).cost + ' (Foto oder Text).'; };
   $('#sModel').addEventListener('change', modelHelp); modelHelp();
 
   $('#pCalc').onclick = () => {

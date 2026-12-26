@@ -37,7 +37,7 @@ Alternativ geht jeder andere statische Hoster mit HTTPS (Netlify, Cloudflare Pag
 1. In der [Claude Console](https://platform.claude.com) anmelden, unter **API Keys** einen Schlüssel erstellen und etwas Guthaben aufladen.
 2. In der App oben rechts auf das Zahnrad → **API-Schlüssel** einfügen → Speichern.
 3. Modell wählen:
-   - **Claude Opus 5.6** (Standard) – genaueste Schätzungen, grob 3–6 Cent pro Foto
+   - **Claude Opus 5.6** (Standard) – genaueste Schätzungen, grob 3–6 Cent pro Schätzung (Foto oder Text)
    - **Claude Sonnet 5.6** – etwas günstiger
    - **Claude Haiku 5.5** – am günstigsten, weniger genau
 

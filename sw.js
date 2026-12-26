@@ -3,7 +3,7 @@
 // der Cache springt nur ein, wenn du offline bist oder das Netz sehr langsam ist.
 // Große Bibliotheken (vendor/) und Icons kommen aus dem Cache.
 // Bei Änderungen VERSION erhöhen (und APP_VERSION in app.js).
-const VERSION = 'kalorien-v6';
+const VERSION = 'kalorien-v7';
 const SHELL = ['./', 'index.html', 'styles.css', 'pixel.css', 'app.js', 'sprites.js', 'manifest.webmanifest',
   'vendor/zxing.js', 'vendor/anthropic.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const STATIC = /\/(vendor|icons)\//;
