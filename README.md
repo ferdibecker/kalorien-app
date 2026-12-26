@@ -9,6 +9,8 @@ Eine Web-App (PWA), die sich auf dem Handy wie eine normale App verhält: Icon a
 - **Produkt nicht gefunden?** → „Nährwerttabelle fotografieren“: Claude liest die Tabelle auf der Verpackung ab, und die App merkt sich das Produkt für den nächsten Scan.
 - **Essen fotografieren** → Claude erkennt die einzelnen Bestandteile, schätzt Gramm und Kalorien. Du kannst jede Menge anpassen, Teile entfernen oder einen Hinweis ergänzen („mit Sahnesoße“) und neu schätzen lassen.
 - **Suche** in Open Food Facts plus „Zuletzt gegessen“ für schnelles Nachtragen.
+- **Schätzen per Text:** Einfach eintippen, was du gegessen hast (z. B. „Frischkäsebrot“) → Claude schätzt die Kalorien, mit Rückfragen zum Antippen. Das Ergebnis landet unter „Meine Lebensmittel“ und ist beim nächsten Mal ohne Claude sofort da.
+- **Rückfragen** bei Foto- und Text-Schätzungen (Portion, Zubereitung, Soße …) für genauere Werte.
 - **Manuelle Eingabe**, Einträge bearbeiten/löschen (mit Rückgängig).
 - **5 Designs** (Grün, Rosa, Braun, Rot, Blau), jeweils mit Dunkelmodus – in den Einstellungen wählbar.
 - **Pixel-Tiere** als Deko: Ente oben im Tagebuch, Teddy auf der Wochen-Karte, Axolotl beim Laden und in den Einstellungen (in `sprites.js`, Animation in `pixel.css`).

@@ -167,7 +167,10 @@ input:focus{border-color:var(--brand);outline:none}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;background:var(--card);border-radius:26px 26px 0 0;max-height:92vh;overflow:auto;padding:8px 18px calc(20px + var(--safe-bottom));max-width:640px;margin:0 auto;animation:up .25s cubic-bezier(.3,.7,.2,1)}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 @keyframes fade{from{opacity:0}}
-.grabber{width:42px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 12px}
+.sheet{overscroll-behavior:contain}
+/* Griff: große Zone zum Ziehen, bleibt beim Scrollen oben */
+.grabber{position:sticky;top:-8px;z-index:3;height:30px;margin:-8px -18px 4px;background:var(--card);touch-action:none;cursor:grab}
+.grabber::before{content:"";position:absolute;left:50%;top:12px;width:42px;height:5px;margin-left:-21px;border-radius:3px;background:var(--line)}
 .sheet h2{font-size:22px;font-weight:900;margin:0 0 2px;line-height:1.2}
 .sheet .sub{color:var(--muted);font-weight:600;margin:0 0 14px}
 .prod-head{display:flex;gap:14px;align-items:center;margin-bottom:14px}
@@ -231,3 +234,12 @@ input:focus{border-color:var(--brand);outline:none}
 .est-head{display:flex;align-items:center;gap:14px;margin-bottom:6px}
 .est-head h2{margin:0 0 6px}
 .photo-thumb{width:84px;height:84px;object-fit:cover;border-radius:16px;flex:none}
+/* Text-Schätzung in der Suche */
+.ai-est{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;margin:2px 0 10px;border-radius:18px;background:var(--soft);color:var(--ink);min-height:64px}
+.ai-est .ai-ic{width:44px;height:44px;border-radius:12px;background:var(--card);display:grid;place-items:center;flex:none}
+.ai-est .ai-ic .px{width:34px}
+.ai-est b{display:block;font-weight:900;font-size:16px;overflow-wrap:anywhere}
+.ai-est small{display:block;color:var(--brand);font-weight:700;font-size:13px}
+.ai-est svg{width:22px;height:22px;flex:none;color:var(--brand)}
+.text-thumb{display:grid;place-items:center;background:var(--soft)}
+.text-thumb .px{width:62px}

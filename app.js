@@ -5,7 +5,7 @@
 import { DUCK, BEAR, AXOLOTL, sprite } from './sprites.js';
 
 // Bei jeder Änderung erhöhen (zusammen mit VERSION in sw.js)
-const APP_VERSION = 5;
+const APP_VERSION = 6;
 document.documentElement.dataset.app = APP_VERSION;
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -137,7 +137,7 @@ function render() {
         <button class="add-btn" data-add="${m.id}" aria-label="${m.name} hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       </div>
       ${es.length ? `<ul class="entries">${es.map((e) => `<li><button class="entry" data-entry="${esc(e.id)}">
-        <span class="grow"><b>${esc(e.name)}</b><small>${esc(amountText(e))}${e.src === 'foto' ? '<span class="src">Foto</span>' : ''}</small></span>
+        <span class="grow"><b>${esc(e.name)}</b><small>${esc(amountText(e))}${e.src === 'foto' ? '<span class="src">Foto</span>' : e.src === 'text' ? '<span class="src">Geschätzt</span>' : ''}</small></span>
         <span class="kcal">${fmt(e.kcal)} kcal</span></button></li>`).join('')}</ul>` : ''}
     </article>`;
   }).join('');
@@ -202,6 +202,7 @@ function openSheet(html) {
   $('#sheetBody').innerHTML = html;
   if (!sheetOpen) {
     sheetOpen = true;
+    sheet.style.transform = sheet.style.transition = backdrop.style.opacity = backdrop.style.transition = '';
     sheet.hidden = backdrop.hidden = false;
     pauseScan();
     pushLayer(() => {
@@ -215,6 +216,49 @@ function openSheet(html) {
   return $('#sheetBody');
 }
 backdrop.addEventListener('click', () => back());
+
+// Sheet nach unten wegziehen: am Griff jederzeit, im Inhalt nur, wenn ganz nach oben gescrollt
+(() => {
+  let startY = 0, startX = 0, lastY = 0, lastT = 0, speed = 0, dy = 0, mode = null; // mode: null | 'drag' | 'scroll'
+  const setY = (y, anim) => {
+    sheet.style.transition = anim ? 'transform .22s cubic-bezier(.3,.7,.2,1)' : 'none';
+    backdrop.style.transition = anim ? 'opacity .22s' : 'none';
+    sheet.style.transform = y ? `translateY(${y}px)` : '';
+    backdrop.style.opacity = y ? String(Math.max(0, 1 - y / (sheet.offsetHeight || 1))) : '';
+  };
+  sheet.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { mode = 'scroll'; return; }
+    startY = lastY = e.touches[0].clientY; startX = e.touches[0].clientX; lastT = e.timeStamp;
+    dy = 0; speed = 0;
+    mode = e.target.closest('.grabber') ? 'drag' : null;
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (mode === 'scroll') return;
+    const y = e.touches[0].clientY, x = e.touches[0].clientX;
+    if (mode === null) {
+      const down = y - startY, side = Math.abs(x - startX);
+      if (sheet.scrollTop <= 0 && down > 0 && down >= side) mode = 'drag';
+      else if (Math.abs(down) > 4 || side > 4) { mode = 'scroll'; return; }
+      else return;
+    }
+    if (e.cancelable) e.preventDefault(); // kein Gummiband-Scrollen während des Ziehens
+    const dt = e.timeStamp - lastT;
+    if (dt > 0) speed = (y - lastY) / dt;
+    lastY = y; lastT = e.timeStamp;
+    dy = Math.max(0, y - startY);
+    setY(dy, false);
+  }, { passive: false });
+  const end = () => {
+    if (mode !== 'drag') { mode = null; return; }
+    mode = null;
+    if (dy > Math.min(140, sheet.offsetHeight * 0.3) || (speed > 0.6 && dy > 30)) {
+      setY(sheet.offsetHeight, true);
+      setTimeout(() => back(), 200);
+    } else setY(0, true);
+  };
+  sheet.addEventListener('touchend', end);
+  sheet.addEventListener('touchcancel', end);
+})();
 
 // ---------------------------------------------------------------- Toast
 let toastTimer;
@@ -242,7 +286,7 @@ function showFood(food, opts = {}) {
   const body = openSheet(`
     <div class="prod-head">
       ${food.img ? `<img src="${esc(food.img)}" alt="" referrerpolicy="no-referrer">` : ''}
-      <div><h2>${esc(food.name)}</h2><p class="sub" style="margin:0">${esc(food.brand || (food.src === 'foto' ? 'Geschätzt per Foto' : ''))}</p></div>
+      <div><h2>${esc(food.name)}</h2><p class="sub" style="margin:0">${esc(food.brand || (food.src === 'foto' ? 'Geschätzt per Foto' : food.src === 'text' ? 'Geschätzt von Claude' : ''))}</p></div>
     </div>
     ${note ? `<p class="note">${esc(note)}</p>` : ''}
     <div class="big-kcal"><b id="fKcal">0</b><span>kcal</span></div>
@@ -372,7 +416,8 @@ async function lookupBarcode(raw) {
 let searchAbort, searchTimer;
 function renderSearch(q) {
   const list = $('#searchList');
-  q = q.trim().toLowerCase();
+  const raw = q.trim().replace(/\s+/g, ' ');
+  q = raw.toLowerCase();
   const local = [...state.recents, ...Object.values(state.products)]
     .filter((f, i, a) => a.findIndex((x) => (x.code || x.name) === (f.code || f.name)) === i)
     .filter((f) => !q || `${f.name} ${f.brand}`.toLowerCase().includes(q))
@@ -382,7 +427,12 @@ function renderSearch(q) {
       ${f.img ? `<img src="${esc(f.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}
       <span class="grow"><b>${esc(f.name)}</b><small>${esc([f.brand, `${fmt(f.base.kcal * (f.unit === 'Portion' ? 1 : 100 / f.baseAmount))} kcal ${f.unit === 'Portion' ? 'pro Portion' : `/ 100 ${f.unit}`}`].filter(Boolean).join(' · '))}</small></span>
     </button>`).join('') : '';
-  list.innerHTML = html(q ? 'Meine Lebensmittel' : 'Zuletzt gegessen', local) || (q ? '' : '<p class="empty">Hier erscheinen deine zuletzt gegessenen Lebensmittel.</p>');
+  const ai = raw.length >= 2 ? `<button class="ai-est" id="aiEst">
+      <span class="ai-ic">${sprite(AXOLOTL)}</span>
+      <span class="grow"><b>„${esc(cap(raw))}“ schätzen lassen</b><small>Claude schätzt die Kalorien</small></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : '';
+  list.innerHTML = ai + (html(q ? 'Meine Lebensmittel' : 'Zuletzt gegessen', local) || (q ? '' : '<p class="empty">Hier erscheinen deine zuletzt gegessenen Lebensmittel. Du kannst auch einfach eintippen, was du gegessen hast, z. B. „Frischkäsebrot“, und Claude schätzt die Kalorien.</p>'));
+  list._raw = raw;
   list._local = local;
   list._remote = [];
   clearTimeout(searchTimer);
@@ -396,7 +446,7 @@ function renderSearch(q) {
       const remote = (j.products || []).map(foodFromOFF).filter(Boolean);
       list._remote = remote;
       $('#sLoading')?.remove();
-      list.insertAdjacentHTML('beforeend', html('Open Food Facts', remote) || '<p class="empty">Nichts gefunden. Probier andere Wörter oder „Manuell“.</p>');
+      list.insertAdjacentHTML('beforeend', html('Open Food Facts', remote) || '<p class="empty">Nichts in Open Food Facts gefunden. Lass es oben von Claude schätzen.</p>');
     } catch (err) {
       if (err.name === 'AbortError') return;
       $('#sLoading')?.remove();
@@ -405,7 +455,9 @@ function renderSearch(q) {
   }, 450);
 }
 $('#searchInput').addEventListener('input', (e) => renderSearch(e.target.value));
+$('#searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
 $('#searchList').addEventListener('click', (e) => {
+  if (e.target.closest('#aiEst')) { estimate('text', $('#searchList')._raw); return; }
   const b = e.target.closest('[data-pick]');
   if (!b) return;
   const [src, i] = b.dataset.pick.split(':');
@@ -665,15 +717,16 @@ const LABEL_SCHEMA = {
   required: ['found', 'product_name', 'brand', 'unit', 'kcal_per_100', 'carbs_per_100', 'protein_per_100', 'fat_per_100', 'serving_size', 'notes'],
   additionalProperties: false,
 };
-const MEAL_SYSTEM = `Du bist ein erfahrener Ernährungsberater und schätzt die Nährwerte von Mahlzeiten anhand von Fotos.
+const MEAL_SYSTEM = `Du bist ein erfahrener Ernährungsberater und schätzt die Nährwerte von Mahlzeiten anhand von Fotos oder kurzen Beschreibungen.
 - Zerlege die Mahlzeit in ihre sichtbaren Komponenten (z. B. Beilage, Fleisch/Fisch, Gemüse, Soße, Getränk) und schätze jede einzeln.
 - Schätze die Mengen in Gramm anhand von Teller- und Besteckgröße, Verpackungen und typischen Portionsgrößen in Deutschland.
 - Rechne versteckte Kalorien realistisch ein: Bratöl, Butter, Dressing, Soßen, Zucker in Getränken. Unterschätze nicht.
 - Nutze typische Nährwerte aus deutschen Nährwertdatenbanken (z. B. BLS) und gängige Rezepturen.
 - Wenn die Person Zusatzinfos gibt, haben diese Vorrang vor deinem Eindruck vom Foto.
 - Ist kein Essen zu sehen, gib eine leere Liste zurück und sag es in notes.
+- Ohne Foto (nur Beschreibung, z. B. "Frischkäsebrot"): zerlege es in die typischen Zutaten (z. B. Brot, Frischkäse), gehe von einer üblichen Portion in Deutschland aus und nenne deine Annahme kurz in notes. Frage nach Menge oder Anzahl, wenn sie nicht genannt ist und die Kalorien stark verändert (z. B. Anzahl Scheiben, Brotsorte). Ist die Beschreibung kein Essen oder Getränk, gib eine leere Liste zurück.
 Rückfragen:
-- Stelle 0 bis 3 kurze Rückfragen, aber nur zu Dingen, die auf dem Foto nicht sicher zu erkennen sind und die Kalorien deutlich verändern: Portionsgröße, Zubereitung (Öl, Butter, frittiert), Art der Soße oder des Dressings, Vollfett oder fettarm, gesüßt oder ungesüßt, versteckte Zutaten (Käse, Speck, Nüsse), Getränk.
+- Stelle 0 bis 3 kurze Rückfragen, aber nur zu Dingen, die auf dem Foto bzw. aus der Beschreibung nicht sicher hervorgehen und die Kalorien deutlich verändern: Portionsgröße, Zubereitung (Öl, Butter, frittiert), Art der Soße oder des Dressings, Vollfett oder fettarm, gesüßt oder ungesüßt, versteckte Zutaten (Käse, Speck, Nüsse), Getränk.
 - Jede Frage hat 2 bis 4 Antworten zum Antippen, kurz und eindeutig (z. B. "klein", "normal", "groß").
 - Ist alles gut erkennbar, stelle keine Fragen. Deine Schätzung gilt bis dahin für die wahrscheinlichste Antwort.
 - Hat die Person deine Rückfragen schon beantwortet, passe deine Schätzung an die Antworten an und stelle keine neuen Fragen.
@@ -684,15 +737,18 @@ const LABEL_SYSTEM = `Du liest Nährwerttabellen von Lebensmittelverpackungen ab
 - Erkenne, wenn möglich, Produktname und Marke von der Verpackung, sonst leere Zeichenkette.
 - Ist keine Nährwerttabelle lesbar, setze found auf false, alle Zahlen auf 0 und erkläre es kurz in notes.`;
 
-let lastPhoto = null;
-async function askClaude(kind, dataUrl, ctx = {}) {
+let estimateRun = 0;
+// kind: 'meal' (Essensfoto), 'label' (Nährwerttabelle), 'text' (Beschreibung ohne Foto)
+async function askClaude(kind, input, ctx = {}) {
   const { hint = '', answers = [], prev = null } = ctx;
   const { apiKey, model } = state.settings;
   const { Anthropic, betaJSONSchemaOutputFormat } = await import('./vendor/anthropic.js');
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
   let text = 'Lies die Nährwerte von dieser Verpackung ab.';
   if (kind !== 'label') {
-    text = 'Schätze die Nährwerte dieser Mahlzeit.';
+    text = kind === 'text'
+      ? `Ich habe gegessen: ${input}\nSchätze die Nährwerte. Es gibt kein Foto.`
+      : 'Schätze die Nährwerte dieser Mahlzeit.';
     if (prev) text += `\nDeine erste Schätzung war: ${JSON.stringify(prev.items.map(({ name, grams, kcal }) => ({ name, grams, kcal })))}`;
     if (answers.length) text += '\nMeine Antworten auf deine Rückfragen:\n' + answers.map((a) => `- ${a.question} → ${a.answer}`).join('\n');
     if (hint) text += `\nZusatzinfo von mir: ${hint}`;
@@ -703,7 +759,7 @@ async function askClaude(kind, dataUrl, ctx = {}) {
     output_config: { effort: 'medium', format: betaJSONSchemaOutputFormat(kind === 'label' ? LABEL_SCHEMA : MEAL_SCHEMA) },
     system: kind === 'label' ? LABEL_SYSTEM : MEAL_SYSTEM,
     messages: [{ role: 'user', content: [
-      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: dataUrl.split(',')[1] } },
+      ...(kind === 'text' ? [] : [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: input.split(',')[1] } }]),
       { type: 'text', text },
     ] }],
   };
@@ -711,7 +767,7 @@ async function askClaude(kind, dataUrl, ctx = {}) {
   if (!model.startsWith('claude-haiku')) { params.betas = ['server-side-fallback-2026-07-01']; params.fallbacks = 'default'; }
   try {
     const res = await client.beta.messages.parse(params);
-    if (res.stop_reason === 'refusal') throw new Error('Claude hat die Anfrage abgelehnt. Versuch ein anderes Foto.');
+    if (res.stop_reason === 'refusal') throw new Error(kind === 'text' ? 'Claude hat die Anfrage abgelehnt. Versuch eine andere Beschreibung.' : 'Claude hat die Anfrage abgelehnt. Versuch ein anderes Foto.');
     if (res.stop_reason !== 'end_turn' || !res.parsed_output) throw new Error('Die Antwort war unvollständig. Bitte nochmal versuchen.');
     return res.parsed_output;
   } catch (err) {
@@ -727,28 +783,38 @@ async function askClaude(kind, dataUrl, ctx = {}) {
 function needKey() {
   if (state.settings.apiKey) return false;
   openSheet(`<h2>API-Schlüssel fehlt</h2>
-    <p class="sub">Für die Foto-Erkennung braucht die App einen Claude API-Schlüssel. Den bekommst du in der Claude Console unter „API Keys“ (platform.claude.com) und trägst ihn einmal in den Einstellungen ein.</p>
+    <p class="sub">Für Schätzungen per Foto oder Text braucht die App einen Claude API-Schlüssel. Den bekommst du in der Claude Console unter „API Keys“ (platform.claude.com) und trägst ihn einmal in den Einstellungen ein.</p>
     <div class="actions"><button class="btn primary wide" id="goSettings">Zu den Einstellungen</button></div>`);
   $('#goSettings').onclick = () => openSettings(); // ersetzt den Inhalt des offenen Sheets
   return true;
 }
 
-async function analyzePhoto(dataUrl, ctx = {}) {
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const textThumb = () => `<div class="photo-thumb text-thumb">${sprite(AXOLOTL)}</div>`;
+// Kopf eines Schätz-Sheets: großes Foto, kleines Foto oder (bei Text) Axolotl-Kachel mit der Beschreibung
+function estHead(kind, input, small) {
+  if (kind === 'text') return `<div class="est-head">${textThumb()}<div><h2>${esc(cap(input))}</h2><p class="sub" style="margin:0">Schätzung ohne Foto</p></div></div>`;
+  return small ? `<img class="photo-thumb" src="${input}" alt="">` : `<img class="photo-prev" src="${input}" alt="Aufgenommenes Foto">`;
+}
+
+// Foto analysieren (Essen oder Nährwerttabelle, je nach gewähltem Foto-Typ)
+function analyzePhoto(dataUrl, ctx = {}) { return estimate(photoKind === 'label' ? 'label' : 'meal', dataUrl, ctx); }
+
+async function estimate(kind, input, ctx = {}) {
   if (needKey()) return;
-  lastPhoto = dataUrl;
-  const kind = ctx.kind || photoKind;
+  const run = ++estimateRun;
   const refine = !!(ctx.answers?.length || ctx.hint);
-  const body = openSheet(`<img class="photo-prev" src="${dataUrl}" alt="Aufgenommenes Foto">
+  const body = openSheet(`${estHead(kind, input)}
     <div class="loading">${sprite(AXOLOTL, 'load')}${kind === 'label' ? 'Lese Nährwerttabelle …' : refine ? 'Schätze genauer …' : 'Schätze Kalorien …'}</div>`);
   try {
-    const out = await askClaude(kind, dataUrl, ctx);
-    if (!body.isConnected || lastPhoto !== dataUrl) return;
-    if (kind === 'label') showLabelResult(out, dataUrl); else showMealResult(out, dataUrl, ctx);
+    const out = await askClaude(kind, input, ctx);
+    if (!body.isConnected || run !== estimateRun) return;
+    if (kind === 'label') showLabelResult(out, input); else showMealResult(out, kind, input, ctx);
   } catch (err) {
-    if (!body.isConnected) return;
-    openSheet(`<img class="photo-prev" src="${dataUrl}" alt=""><div class="err">${esc(err.message || 'Unbekannter Fehler')}</div>
+    if (!body.isConnected || run !== estimateRun) return;
+    openSheet(`${estHead(kind, input)}<div class="err">${esc(err.message || 'Unbekannter Fehler')}</div>
       <div class="actions"><button class="btn primary wide" id="retry">Nochmal versuchen</button></div>`);
-    $('#retry').onclick = () => analyzePhoto(dataUrl, { ...ctx, kind });
+    $('#retry').onclick = () => estimate(kind, input, ctx);
   }
 }
 
@@ -784,7 +850,8 @@ function photoCutPercent(confidence) {
   return c === 'auto' ? (CUT_BY_CONFIDENCE[confidence] ?? 15) : Number(c) || 0;
 }
 
-function showMealResult(out, dataUrl, ctx = {}) {
+function showMealResult(out, kind, input, ctx = {}) {
+  const isText = kind === 'text';
   const hint = ctx.hint || '';
   const questions = (out.questions || []).filter((q) => q.question && q.options?.length >= 2).slice(0, 3);
   const picked = questions.map(() => null);
@@ -796,8 +863,8 @@ function showMealResult(out, dataUrl, ctx = {}) {
   }));
   const body = openSheet(`
     <div class="est-head">
-      <img class="photo-thumb" src="${dataUrl}" alt="">
-      <div><h2>Geschätzte Mahlzeit</h2><span class="conf ${esc(out.confidence)}">Sicherheit: ${esc(out.confidence)}</span></div>
+      ${isText ? textThumb() : `<img class="photo-thumb" src="${input}" alt="">`}
+      <div><h2>${isText ? esc(cap(input)) : 'Geschätzte Mahlzeit'}</h2><span class="conf ${esc(out.confidence)}">Sicherheit: ${esc(out.confidence)}</span></div>
     </div>
     <div class="big-kcal"><b id="pKcal">0</b><span>kcal</span></div>
     ${cut ? `<p class="per100">${cut} % von der Schätzung abgezogen</p>` : ''}
@@ -859,8 +926,8 @@ function showMealResult(out, dataUrl, ctx = {}) {
     $$(`[data-q="${qi}"]`, body).forEach((c) => { const on = picked[qi] === +c.dataset.o; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
     $('#pRefine', body).disabled = !answers().length;
   });
-  const redo = () => analyzePhoto(dataUrl, {
-    kind: 'meal', prev: ctx.prev || out,
+  const redo = () => estimate(kind, input, {
+    prev: ctx.prev || out,
     answers: [...(ctx.answers || []), ...answers()],
     hint: $('#pHint', body).value.trim(),
   });
@@ -868,6 +935,18 @@ function showMealResult(out, dataUrl, ctx = {}) {
   $('#pRedo', body).onclick = redo;
   $('#pAdd', body).onclick = () => {
     const meal = $('#pMeal', body).value;
+    if (isText) {
+      // Text-Schätzung → ein Eintrag mit dem eingegebenen Namen (landet so auch in „Meine Lebensmittel“)
+      const parts = items.filter((it) => it.amount > 0);
+      const grams = parts.reduce((a, it) => a + it.amount, 0);
+      if (!(grams > 0)) return;
+      const t = parts.reduce((a, it) => { const v = scaled(it); return { kcal: a.kcal + v.kcal, carbs: a.carbs + v.carbs, protein: a.protein + v.protein, fat: a.fat + v.fat }; }, { kcal: 0, carbs: 0, protein: 0, fat: 0 });
+      const name = cap(input);
+      addEntry({ name, brand: '', unit: 'g', baseAmount: grams, serving: Math.round(grams), src: 'text', base: t }, Math.round(grams), meal, 'text');
+      back(layers.length);
+      toast(`${name} hinzugefügt`);
+      return;
+    }
     for (const it of items) {
       if (!(it.amount > 0)) continue;
       const g = it.grams || it.amount;
@@ -917,17 +996,17 @@ function openSettings() {
     </div>
     <p class="help" id="splitHelp"></p>
 
-    <h3>Foto-Erkennung (Claude)</h3>
+    <h3>Schätzen mit Claude</h3>
     <label class="form"><span style="font-size:14px;font-weight:700;color:var(--muted)">API-Schlüssel</span>
       <input id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(s.apiKey)}"></label>
     <label class="form" style="margin-top:10px"><span style="font-size:14px;font-weight:700;color:var(--muted)">Modell</span>
       <select id="sModel" class="field">${MODELS.map((m) => `<option value="${m.id}" ${m.id === s.model ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>
     <p class="help" id="modelHelp"></p>
-    <label class="form" style="margin-top:10px"><span style="font-size:14px;font-weight:700;color:var(--muted)">Abzug bei Foto-Schätzungen</span>
+    <label class="form" style="margin-top:10px"><span style="font-size:14px;font-weight:700;color:var(--muted)">Abzug bei Schätzungen von Claude</span>
       <select id="sCut" class="field">
         ${[['auto', 'Nach Sicherheit (10–20 %)'], ['0', 'Kein Abzug'], ['10', '10 %'], ['15', '15 %'], ['20', '20 %']].map(([v, l]) => `<option value="${v}" ${String(s.photoCut) === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select></label>
-    <p class="help">Gilt nur für fotografiertes Essen, nicht für gescannte Produkte. „Nach Sicherheit“: hohe Sicherheit −10 %, mittlere −15 %, niedrige −20 %.</p>
+    <p class="help">Gilt für fotografiertes und beschriebenes Essen, nicht für gescannte Produkte oder abgelesene Nährwerttabellen. „Nach Sicherheit“: hohe Sicherheit −10 %, mittlere −15 %, niedrige −20 %.</p>
     <p class="help">Der Schlüssel bleibt nur auf diesem Gerät. Fotos gehen direkt an die Claude API und werden sonst nirgends gespeichert.</p>
 
     <h3>Daten</h3>
@@ -954,7 +1033,7 @@ function openSettings() {
   };
   ['#sC', '#sP', '#sF'].forEach((id) => $(id, body).addEventListener('input', splitCheck));
   splitCheck();
-  const modelHelp = () => { $('#modelHelp').textContent = 'Kosten grob: ' + MODELS.find((m) => m.id === $('#sModel').value).cost + '.'; };
+  const modelHelp = () => { $('#modelHelp').textContent = 'Kosten grob: ' + MODELS.find((m) => m.id === $('#sModel').value).cost + ', Text-Schätzungen deutlich weniger.'; };
   $('#sModel').addEventListener('change', modelHelp); modelHelp();
 
   $('#pCalc').onclick = () => {
