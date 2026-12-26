@@ -5,7 +5,7 @@
 import { DUCK, BEAR, AXOLOTL, sprite } from './sprites.js';
 
 // Bei jeder Änderung erhöhen (zusammen mit VERSION in sw.js)
-const APP_VERSION = 7;
+const APP_VERSION = 8;
 document.documentElement.dataset.app = APP_VERSION;
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -46,7 +46,7 @@ const RING_LEN = 2 * Math.PI * 52;
 // ---------------------------------------------------------------- Speicher
 const KEY = 'kalorien.v1';
 const DEFAULTS = {
-  settings: { goal: 2000, split: { c: 50, p: 20, f: 30 }, apiKey: '', model: 'claude-opus-5-6', photoCut: 'auto', theme: 'gruen', profile: null },
+  settings: { goal: 2000, split: { c: 50, p: 20, f: 30 }, via: 'chat', apiKey: '', model: 'claude-opus-5-6', photoCut: 'auto', theme: 'gruen', profile: null },
   days: {},      // 'YYYY-MM-DD' -> [Eintrag]
   products: {},  // Barcode -> Lebensmittel (Cache + selbst erfasste Produkte)
   recents: [],   // zuletzt gegessene Lebensmittel
@@ -57,7 +57,9 @@ function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s && typeof s === 'object') {
-      return { ...structuredClone(DEFAULTS), ...s, settings: { ...DEFAULTS.settings, ...s.settings, split: { ...DEFAULTS.settings.split, ...s.settings?.split } } };
+      const st = { ...structuredClone(DEFAULTS), ...s, settings: { ...DEFAULTS.settings, ...s.settings, split: { ...DEFAULTS.settings.split, ...s.settings?.split } } };
+      if (!('via' in (s.settings || {}))) st.settings.via = st.settings.apiKey ? 'api' : 'chat'; // ältere Daten
+      return st;
     }
   } catch { /* leer oder beschädigt */ }
   return structuredClone(DEFAULTS);
@@ -185,13 +187,16 @@ function entryById(id) { return entriesOf(current).find((e) => e.id === id); }
 
 // ---------------------------------------------------------------- Ebenen (Sheets/Screens) + Zurück-Taste
 const layers = [];
+// Verlaufseinträge aus einem früheren Laden der Seite (z. B. nach Neustart durch iOS) zählen nicht
+const SID = Math.random().toString(36).slice(2);
+history.replaceState({ depth: 0, sid: SID }, '');
 function pushLayer(close) {
   layers.push(close);
-  history.pushState({ depth: layers.length }, '');
+  history.pushState({ depth: layers.length, sid: SID }, '');
 }
 function back(n = 1) { if (layers.length) history.go(-Math.min(n, layers.length)); }
 addEventListener('popstate', (e) => {
-  const target = e.state?.depth || 0;
+  const target = e.state?.sid === SID ? e.state.depth : 0;
   while (layers.length > target) layers.pop()();
 });
 
@@ -429,7 +434,7 @@ function renderSearch(q) {
     </button>`).join('') : '';
   const ai = raw.length >= 2 ? `<button class="ai-est" id="aiEst">
       <span class="ai-ic">${sprite(AXOLOTL)}</span>
-      <span class="grow"><b>„${esc(cap(raw))}“ schätzen lassen</b><small>Claude schätzt die Kalorien</small></span>
+      <span class="grow"><b>„${esc(cap(raw))}“ ${state.settings.via === 'api' ? 'schätzen lassen' : 'im Claude-Chat schätzen'}</b><small>${state.settings.via === 'api' ? 'Claude schätzt die Kalorien' : 'Über dein Claude-Abo, ohne Extrakosten'}</small></span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>` : '';
   list.innerHTML = ai + (html(q ? 'Meine Lebensmittel' : 'Zuletzt gegessen', local) || (q ? '' : '<p class="empty">Hier erscheinen deine zuletzt gegessenen Lebensmittel. Du kannst auch einfach eintippen, was du gegessen hast, z. B. „Frischkäsebrot“, und Claude schätzt die Kalorien.</p>'));
   list._raw = raw;
@@ -457,7 +462,11 @@ function renderSearch(q) {
 $('#searchInput').addEventListener('input', (e) => renderSearch(e.target.value));
 $('#searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
 $('#searchList').addEventListener('click', (e) => {
-  if (e.target.closest('#aiEst')) { estimate('text', $('#searchList')._raw); return; }
+  if (e.target.closest('#aiEst')) {
+    const t = $('#searchList')._raw;
+    if (state.settings.via === 'api') estimate('text', t); else startHandoff('text', t);
+    return;
+  }
   const b = e.target.closest('[data-pick]');
   if (!b) return;
   const [src, i] = b.dataset.pick.split(':');
@@ -507,7 +516,14 @@ function setMode(m) {
   mode = m;
   $$('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
   $$('.mode-body').forEach((el) => (el.hidden = el.dataset.for !== m));
-  const cam = m === 'barcode' || m === 'photo';
+  const viaChat = state.settings.via !== 'api';
+  const cam = m === 'barcode' || (m === 'photo' && !viaChat);
+  $('.shutter-row').hidden = viaChat;
+  $('#photoChat').hidden = !viaChat;
+  $('#photoChatText').textContent = photoKind === 'label'
+    ? 'Fotografiere die Nährwerttabelle direkt im Claude-Chat. Die App öffnet den Chat mit fertiger Frage, Claude liest die Werte über dein Abo ab.'
+    : 'Fotografiere dein Essen direkt im Claude-Chat. Die App öffnet den Chat mit fertiger Frage, Claude schätzt über dein Abo.';
+  $('#photoChatGo').textContent = photoKind === 'label' ? 'Nährwerttabelle im Chat fotografieren' : 'Essen im Chat fotografieren';
   $('.cam').hidden = !cam;
   addScreen.classList.toggle('nocam', !cam);
   $('.add-panel').classList.toggle('tall', !cam);
@@ -527,6 +543,7 @@ function setPhotoKind(k) {
   setMode('photo');
 }
 $$('.photo-kind .chip').forEach((c) => c.addEventListener('click', () => setPhotoKind(c.dataset.kind)));
+$('#photoChatGo').addEventListener('click', () => startHandoff(photoKind === 'label' ? 'label' : 'meal'));
 
 function camMsg(text) { const m = $('#camMsg'); m.textContent = text || ''; m.hidden = !text; }
 async function startCam() {
@@ -780,12 +797,18 @@ async function askClaude(kind, input, ctx = {}) {
   }
 }
 
-function needKey() {
+function needKey(kind, input) {
   if (state.settings.apiKey) return false;
   openSheet(`<h2>API-Schlüssel fehlt</h2>
-    <p class="sub">Für Schätzungen per Foto oder Text braucht die App einen Claude API-Schlüssel. Den bekommst du in der Claude Console unter „API Keys“ (platform.claude.com) und trägst ihn einmal in den Einstellungen ein.</p>
-    <div class="actions"><button class="btn primary wide" id="goSettings">Zu den Einstellungen</button></div>`);
+    <p class="sub">Direkt in der App schätzen geht nur mit einem Claude API-Schlüssel (kostet extra). Ohne Schlüssel schätzt Claude im normalen Chat über dein Abo.</p>
+    <div class="actions"><button class="btn primary wide" id="goChat">Im Claude-Chat schätzen</button>
+      <button class="btn wide" id="goSettings">API-Schlüssel eintragen</button></div>`);
   $('#goSettings').onclick = () => openSettings(); // ersetzt den Inhalt des offenen Sheets
+  $('#goChat').onclick = () => {
+    state.settings.via = 'chat'; save();
+    if (!addScreen.hidden && mode === 'photo') setMode('photo');
+    startHandoff(kind === 'text' ? 'text' : kind, kind === 'text' ? input : '');
+  };
   return true;
 }
 
@@ -801,7 +824,7 @@ function estHead(kind, input, small) {
 function analyzePhoto(dataUrl, ctx = {}) { return estimate(photoKind === 'label' ? 'label' : 'meal', dataUrl, ctx); }
 
 async function estimate(kind, input, ctx = {}) {
-  if (needKey()) return;
+  if (needKey(kind, input)) return;
   const run = ++estimateRun;
   const refine = !!(ctx.answers?.length || ctx.hint);
   const body = openSheet(`${estHead(kind, input)}
@@ -958,6 +981,148 @@ function showMealResult(out, kind, input, ctx = {}) {
   };
 }
 
+// ---------------------------------------------------------------- Schätzen über den Claude-Chat (Abo statt API-Schlüssel)
+// Die App kann den Chat nicht selbst fragen. Sie öffnet ihn mit fertiger Frage; Claude schreibt am Ende
+// eine Zeile „KALORIEN-APP {…}“, die man kopiert und hier einfügt.
+const HANDOFF_KEY = 'kalorien.handoff';
+const HANDOFF_FORMAT = {
+  meal: '{"name":"kurzer Name","gramm":0,"kcal":0,"kh":0,"eiweiss":0,"fett":0,"sicherheit":"hoch|mittel|niedrig"}',
+  label: '{"name":"Produktname","marke":"","einheit":"g","kcal":0,"kh":0,"eiweiss":0,"fett":0,"portion":0}',
+};
+function handoffPrompt(kind, text) {
+  const end = (what, fmt) => `\n\nSchreib ganz am Ende ${what} als einzelne Zeile in einem Codeblock, genau in diesem Format (Zahlen mit Punkt, ohne Einheiten):\nKALORIEN-APP ${fmt}`;
+  if (kind === 'label') {
+    return 'Ich schicke dir gleich ein Foto der Nährwerttabelle einer Verpackung. Lies die Nährwerte ab (Brennwert in kcal; steht nur kJ da, rechne kJ / 4,184). Stehen nur Werte pro Portion da, rechne auf 100 g bzw. 100 ml um. Erkenne, wenn möglich, Produktname und Marke.'
+      + end('die Werte pro 100 g bzw. 100 ml ("einheit" ist "g" oder "ml", "portion" ist die Portionsgröße in g/ml oder 0)', HANDOFF_FORMAT.label);
+  }
+  const intro = kind === 'text'
+    ? `Ich habe gegessen: ${text}\nSchätze die Kalorien und Nährwerte. Es gibt kein Foto, geh von einer üblichen Portion in Deutschland aus.`
+    : 'Ich schicke dir gleich ein Foto von meinem Essen. Schätze die Kalorien und Nährwerte.';
+  return intro + ' Zerlege es in die Bestandteile, rechne Öl, Butter, Soßen und Zucker realistisch ein und nenne kurz deine Annahmen. Wenn etwas Wichtiges unklar ist, das die Kalorien stark verändert (z. B. Portionsgröße, Zubereitung, Anzahl), frag mich zuerst kurz mit Antwortmöglichkeiten.'
+    + end('die Summe für alles zusammen', HANDOFF_FORMAT.meal);
+}
+function parseHandoff(t) {
+  t = String(t || '').replace(/[„“”″]/g, '"');
+  const all = [...t.matchAll(/\{[^{}]*"kcal"[^{}]*\}/g)];
+  if (!all.length) return null;
+  try {
+    const j = JSON.parse(all.at(-1)[0]);
+    const n = (v) => Math.max(0, Number(String(v ?? '').replace(',', '.')) || 0);
+    const r = {
+      name: String(j.name || '').trim(), brand: String(j.marke || '').trim(), unit: j.einheit === 'ml' ? 'ml' : 'g',
+      grams: n(j.gramm), kcal: n(j.kcal), carbs: n(j.kh), protein: n(j.eiweiss ?? j['eiweiß']), fat: n(j.fett), portion: n(j.portion),
+      conf: ['hoch', 'mittel', 'niedrig'].includes(j.sicherheit) ? j.sicherheit : 'mittel',
+      isLabel: 'einheit' in j && !('gramm' in j),
+    };
+    return r.kcal > 0 ? r : null;
+  } catch { return null; }
+}
+function clearHandoff() { try { localStorage.removeItem(HANDOFF_KEY); } catch { /* egal */ } }
+function startHandoff(kind, text = '') {
+  const h = { kind, text, meal: addScreen.hidden ? defaultMeal() : addMeal(), code: kind === 'label' ? pendingCode : '', ts: Date.now() };
+  try { localStorage.setItem(HANDOFF_KEY, JSON.stringify(h)); } catch { /* egal */ }
+  showHandoff(h);
+}
+function resumeHandoff() {
+  try {
+    const h = JSON.parse(localStorage.getItem(HANDOFF_KEY) || 'null');
+    if (h && Date.now() - h.ts < 3 * 3600e3) setTimeout(() => showHandoff(h, true), 300); else clearHandoff();
+  } catch { clearHandoff(); }
+}
+function showHandoff(h, resumed = false) {
+  const prompt = handoffPrompt(h.kind, h.text);
+  const url = 'https://claude.ai/new?q=' + encodeURIComponent(prompt);
+  const what = h.kind === 'text' ? cap(h.text) : h.kind === 'label' ? 'Nährwerttabelle' : 'Essen fotografieren';
+  const step1 = h.kind === 'text' ? 'Die Frage steht im Chat schon drin, schick sie einfach ab.'
+    : `Die Frage steht im Chat schon drin. Tippe dort auf das Kamera-Symbol, fotografiere ${h.kind === 'label' ? 'die Nährwerttabelle' : 'dein Essen'} und schick beides ab.`;
+  const body = openSheet(`
+    <div class="est-head">${textThumb()}<div><h2>${esc(what)}</h2><p class="sub" style="margin:0">Im Claude-Chat schätzen · über dein Abo</p></div></div>
+    <ol class="steps">
+      <li class="${resumed ? 'done' : ''}"><b>Claude fragen</b><span>${step1} Fehlt die Frage, ist sie kopiert: einfach einfügen.</span>
+        <a class="btn ${resumed ? '' : 'primary '}wide" id="hoOpen" href="${esc(url)}" target="_blank" rel="noopener">Claude-Chat öffnen</a></li>
+      <li><b>Antwort kopieren</b><span>Am Ende schreibt Claude eine Zeile, die mit <code>KALORIEN-APP</code> beginnt. Tippe beim Codeblock auf „Kopieren“.</span></li>
+      <li><b>Hier einfügen</b>
+        <button class="btn ${resumed ? 'primary ' : ''}wide" id="hoPaste">Antwort einfügen</button>
+        <textarea id="hoText" class="field" rows="2" placeholder="… oder hier lange drücken und „Einsetzen“ wählen"></textarea>
+        <p class="err" id="hoErr" hidden></p></li>
+    </ol>
+    <button class="link-btn" id="hoCancel">Abbrechen</button>`);
+  $('#hoOpen', body).addEventListener('click', () => { navigator.clipboard?.writeText(prompt).catch(() => {}); });
+  bindPaste(body, h);
+  $('#hoCancel', body).onclick = () => { clearHandoff(); back(); };
+}
+// Einfügen-Knopf + Feld (#hoPaste, #hoText, #hoErr) in einem Sheet verdrahten
+function bindPaste(body, h) {
+  const err = (msg) => { const e = $('#hoErr', body); e.textContent = msg; e.hidden = !msg; };
+  const take = (txt) => {
+    const r = parseHandoff(txt);
+    if (!r) { err('Darin ist keine KALORIEN-APP-Zeile. Kopiere die Zeile ganz am Ende von Claudes Antwort.'); return; }
+    finishHandoff(h, r);
+  };
+  $('#hoPaste', body).onclick = async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (!t) throw new Error('leer');
+      take(t);
+    } catch {
+      $('#hoText', body).focus();
+      err('Einfügen ging nicht automatisch: Halte den Finger ins Feld darüber und wähle „Einsetzen“.');
+    }
+  };
+  $('#hoText', body).addEventListener('input', (e) => { if (/kcal/.test(e.target.value)) take(e.target.value); });
+}
+
+// Direkt im Claude-Chat angefangen (z. B. Foto dort hochgeladen) → nur noch Claudes Zeile einfügen
+const CLAUDE_INSTRUCTIONS = `Du hilfst mir beim Kalorienzählen für meine Kalorien-App.
+Wenn ich dir ein Foto von Essen schicke oder beschreibe, was ich gegessen habe, schätze Kalorien und Nährwerte: Zerlege es in die Bestandteile, rechne Öl, Butter, Soßen und Zucker realistisch ein und nenne kurz deine Annahmen. Wenn etwas Wichtiges unklar ist, das die Kalorien stark verändert (Portionsgröße, Zubereitung, Anzahl), frag mich zuerst kurz mit Antwortmöglichkeiten.
+Schreib am Ende jeder Schätzung die Summe als einzelne Zeile in einem Codeblock, genau in diesem Format (Zahlen mit Punkt, ohne Einheiten):
+KALORIEN-APP ${HANDOFF_FORMAT.meal}
+Wenn ich dir eine Nährwerttabelle schicke, lies die Werte pro 100 g bzw. 100 ml ab (nur kJ angegeben: kJ / 4,184) und schreib stattdessen:
+KALORIEN-APP ${HANDOFF_FORMAT.label}
+Wenn ich sage, du sollst etwas in die Kalorien-App eintragen oder hinzufügen, schreib einfach die passende KALORIEN-APP-Zeile noch einmal. Eintragen tue ich sie selbst, indem ich sie kopiere.`;
+function showPaste() {
+  const h = { kind: 'paste', text: '', meal: defaultMeal(), code: '', ts: Date.now() };
+  const body = openSheet(`
+    <div class="est-head">${textThumb()}<div><h2>Aus dem Claude-Chat</h2><p class="sub" style="margin:0">Claudes Schätzung in die App übernehmen</p></div></div>
+    <p class="sub" style="margin-top:12px">Kopiere im Chat die Zeile, die mit <code>KALORIEN-APP</code> beginnt (beim Codeblock auf „Kopieren“ tippen), und füge sie hier ein.</p>
+    <button class="btn primary wide" id="hoPaste">Antwort einfügen</button>
+    <textarea id="hoText" class="field paste-field" rows="2" placeholder="… oder hier lange drücken und „Einsetzen“ wählen"></textarea>
+    <p class="err" id="hoErr" hidden></p>
+    <details class="howto"><summary>So richtest du Claude einmal ein</summary>
+      <ol class="steps">
+        <li><b>Projekt anlegen</b><span>In Claude unter „Projekte“ ein neues Projekt „Kalorien“ erstellen.</span></li>
+        <li><b>Anweisung einfügen</b><span>Diese Anweisung kopieren und in die Projekt-Anweisungen einfügen. Dann schreibt Claude die Zeile jedes Mal von selbst.</span>
+          <button class="btn wide" id="copyInstr">Anweisung kopieren</button></li>
+        <li><b>Loslegen</b><span>Im Projekt einen Chat starten, Foto hochladen oder Essen beschreiben, die Zeile kopieren und hier einfügen.</span></li>
+      </ol>
+    </details>`);
+  bindPaste(body, h);
+  $('#copyInstr', body).onclick = async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(CLAUDE_INSTRUCTIONS); b.textContent = 'Kopiert ✓'; }
+    catch { b.textContent = 'Kopieren ging nicht'; }
+  };
+}
+$('#pasteClaude').addEventListener('click', showPaste);
+function finishHandoff(h, r) {
+  clearHandoff();
+  if (h.kind === 'label' || (h.kind === 'paste' && r.isLabel)) {
+    if (h.code) pendingCode = h.code;
+    showLabelResult({ found: true, product_name: r.name, brand: r.brand, unit: r.unit, kcal_per_100: r.kcal, carbs_per_100: r.carbs,
+      protein_per_100: r.protein, fat_per_100: r.fat, serving_size: r.portion, notes: '' }, '');
+    return;
+  }
+  const cut = photoCutPercent(r.conf), f = 1 - cut / 100;
+  const grams = Math.round(r.grams);
+  const base = { kcal: r.kcal * f, carbs: r.carbs * f, protein: r.protein * f, fat: r.fat * f };
+  const src = h.kind === 'meal' ? 'foto' : 'text';
+  const name = h.kind === 'text' ? cap(h.text) : (r.name || 'Mahlzeit');
+  const food = grams > 0
+    ? { name, brand: '', unit: 'g', baseAmount: grams, serving: grams, src, base }
+    : { name, brand: '', unit: 'Portion', baseAmount: 1, src, base };
+  showFood(food, { meal: h.meal, note: `Im Claude-Chat geschätzt (Sicherheit: ${r.conf})${cut ? `, ${cut} % abgezogen` : ''}.` });
+}
+
 // ---------------------------------------------------------------- Einstellungen
 function openSettings() {
   const s = state.settings;
@@ -997,17 +1162,25 @@ function openSettings() {
     <p class="help" id="splitHelp"></p>
 
     <h3>Schätzen mit Claude</h3>
+    <label class="form"><span style="font-size:14px;font-weight:700;color:var(--muted)">Wie soll Claude schätzen?</span>
+      <select id="sVia" class="field">
+        <option value="chat" ${s.via !== 'api' ? 'selected' : ''}>Über den Claude-Chat (dein Abo)</option>
+        <option value="api" ${s.via === 'api' ? 'selected' : ''}>Direkt in der App (API-Schlüssel)</option>
+      </select></label>
+    <p class="help" id="viaHelp"></p>
+    <div id="apiBox">
     <label class="form"><span style="font-size:14px;font-weight:700;color:var(--muted)">API-Schlüssel</span>
       <input id="sKey" type="password" autocomplete="off" placeholder="sk-ant-…" value="${esc(s.apiKey)}"></label>
     <label class="form" style="margin-top:10px"><span style="font-size:14px;font-weight:700;color:var(--muted)">Modell</span>
       <select id="sModel" class="field">${MODELS.map((m) => `<option value="${m.id}" ${m.id === s.model ? 'selected' : ''}>${m.name}</option>`).join('')}</select></label>
     <p class="help" id="modelHelp"></p>
+    <p class="help">Der Schlüssel bleibt nur auf diesem Gerät. Fotos gehen direkt an die Claude API und werden sonst nirgends gespeichert.</p>
+    </div>
     <label class="form" style="margin-top:10px"><span style="font-size:14px;font-weight:700;color:var(--muted)">Abzug bei Schätzungen von Claude</span>
       <select id="sCut" class="field">
         ${[['auto', 'Nach Sicherheit (10–20 %)'], ['0', 'Kein Abzug'], ['10', '10 %'], ['15', '15 %'], ['20', '20 %']].map(([v, l]) => `<option value="${v}" ${String(s.photoCut) === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select></label>
     <p class="help">Gilt für fotografiertes und beschriebenes Essen, nicht für gescannte Produkte oder abgelesene Nährwerttabellen. „Nach Sicherheit“: hohe Sicherheit −10 %, mittlere −15 %, niedrige −20 %.</p>
-    <p class="help">Der Schlüssel bleibt nur auf diesem Gerät. Fotos gehen direkt an die Claude API und werden sonst nirgends gespeichert.</p>
 
     <h3>Daten</h3>
     <div class="actions">
@@ -1035,6 +1208,14 @@ function openSettings() {
   splitCheck();
   const modelHelp = () => { $('#modelHelp').textContent = 'Kosten grob: ' + MODELS.find((m) => m.id === $('#sModel').value).cost + ' (Foto oder Text).'; };
   $('#sModel').addEventListener('change', modelHelp); modelHelp();
+  const viaHelp = () => {
+    const chat = $('#sVia').value === 'chat';
+    $('#apiBox').hidden = chat;
+    $('#viaHelp').textContent = chat
+      ? 'Kein Schlüssel, keine Extrakosten: Die App öffnet den Claude-Chat mit fertiger Frage, und du kopierst Claudes Antwort zurück in die App.'
+      : 'Claude antwortet direkt in der App, ohne Umweg über den Chat. Kostet pro Schätzung extra (siehe unten).';
+  };
+  $('#sVia').addEventListener('change', viaHelp); viaHelp();
 
   $('#pCalc').onclick = () => {
     const prof = { sex: $('#pSex').value, age: num($('#pAge').value), height: num($('#pHeight').value), weight: num($('#pWeight').value), activity: num($('#pAct').value), target: num($('#pTarget').value) };
@@ -1060,6 +1241,7 @@ function openSettings() {
       if (!data.days) throw new Error();
       const key = state.settings.apiKey;
       state = { ...structuredClone(DEFAULTS), ...data, settings: { ...DEFAULTS.settings, ...data.settings, apiKey: key } };
+      if (!('via' in (data.settings || {}))) state.settings.via = key ? 'api' : 'chat';
       save(); render(); back(); toast('Backup importiert');
     } catch { toast('Datei ist kein gültiges Backup'); }
   };
@@ -1079,7 +1261,7 @@ function openSettings() {
     Object.assign(state.settings, {
       goal: Math.round(goal),
       split: { c: num($('#sC').value), p: num($('#sP').value), f: num($('#sF').value) },
-      apiKey: $('#sKey').value.trim(), model: $('#sModel').value, photoCut: $('#sCut').value,
+      via: $('#sVia').value, apiKey: $('#sKey').value.trim(), model: $('#sModel').value, photoCut: $('#sCut').value,
     });
     save(); render(); back(); toast('Einstellungen gespeichert');
   };
@@ -1118,9 +1300,10 @@ $('#heroPet').innerHTML = sprite(DUCK);
 $('#weekPet').innerHTML = sprite(BEAR, '', 0.6);
 
 render();
+resumeHandoff();
 if (!state.settings.apiKey && !localStorage.getItem('kalorien.welcomed')) {
   try { localStorage.setItem('kalorien.welcomed', '1'); } catch { /* egal */ }
-  setTimeout(() => toast('Tipp: Kalorienziel & API-Schlüssel oben rechts einstellen'), 800);
+  setTimeout(() => toast('Tipp: Kalorienziel oben rechts einstellen'), 800);
 }
 
 // Offline-Fähigkeit & Updates

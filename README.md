@@ -32,7 +32,18 @@ Kamera-Zugriff erlauben Browser nur über **HTTPS**. Am einfachsten geht das kos
 
 Alternativ geht jeder andere statische Hoster mit HTTPS (Netlify, Cloudflare Pages …).
 
-## Foto-Erkennung einrichten (Claude API)
+## Schätzen über den Claude-Chat (Standard, ohne Extrakosten)
+
+Die App kann den Claude-Chat nicht selbst fragen, die Übergabe läuft per Kopieren und Einfügen und nutzt dein normales Claude-Abo:
+
+- **Aus der App starten:** Suche → „… im Claude-Chat schätzen“ oder Foto → „Essen im Chat fotografieren“. Der Chat öffnet sich mit fertiger Frage (sie ist auch kopiert). Claude schreibt am Ende eine Zeile `KALORIEN-APP {…}` → kopieren → in der App „Antwort einfügen“.
+- **Im Chat starten:** Foto im Claude-Chat hochladen, Zeile kopieren, in der App unten links **„Aus Claude“** → „Antwort einfügen“. Damit Claude die Zeile von selbst schreibt: einmal ein Claude-Projekt „Kalorien“ anlegen und die Anweisung einfügen, die die App unter „Aus Claude“ → „So richtest du Claude einmal ein“ kopiert.
+- Unbekannter Barcode → Nährwerttabelle im Chat fotografieren → die App merkt sich das Produkt.
+
+## Alternativ: direkt in der App schätzen (Claude API, kostet extra)
+
+In den Einstellungen „Wie soll Claude schätzen?“ auf „Direkt in der App (API-Schlüssel)“ stellen. Dann:
+
 
 1. In der [Claude Console](https://platform.claude.com) anmelden, unter **API Keys** einen Schlüssel erstellen und etwas Guthaben aufladen.
 2. In der App oben rechts auf das Zahnrad → **API-Schlüssel** einfügen → Speichern.
