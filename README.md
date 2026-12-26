@@ -63,4 +63,6 @@ Dann `http://localhost:8080` öffnen (auf `localhost` erlaubt der Browser die Ka
 
 Die Dateien in `vendor/` sind fertig im Ordner. Nur zum Aktualisieren der Bibliotheken: `npm install && npm run vendor`.
 
-Nachdem du etwas an der App geändert hast, erhöhe `VERSION` in `sw.js`, damit installierte Apps die neue Version laden.
+Nachdem du etwas an der App geändert hast, erhöhe `VERSION` in `sw.js` und `APP_VERSION` in `app.js`.
+
+**Updates aufs Handy:** Die App holt ihre Dateien immer frisch vom Server (der Offline-Speicher springt nur ohne Internet ein). Kommt die App aus dem Hintergrund zurück, schaut sie nach einer neuen Version und lädt sich dann selbst neu („App aktualisiert“). Notfalls: *Einstellungen → Nach Update suchen*. Die aktuelle Versionsnummer steht direkt darunter.

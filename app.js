@@ -4,6 +4,10 @@
 
 import { DUCK, BEAR, AXOLOTL, sprite } from './sprites.js';
 
+// Bei jeder Änderung erhöhen (zusammen mit VERSION in sw.js)
+const APP_VERSION = 5;
+document.documentElement.dataset.app = APP_VERSION;
+
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -932,6 +936,9 @@ function openSettings() {
       <label class="btn wide" style="display:grid;place-items:center;cursor:pointer"><input type="file" accept="application/json,.json" id="sImport" hidden>Backup importieren</label>
       <button class="btn wide danger" id="sReset">Alle Daten löschen</button>
     </div>
+    <h3>App</h3>
+    <div class="actions"><button class="btn wide" id="sUpdate">Nach Update suchen</button></div>
+    <p class="help">Version ${APP_VERSION} · Deine Einträge bleiben beim Aktualisieren erhalten.</p>
     <div class="actions" style="margin-top:20px"><button class="btn primary wide" id="sSave">Speichern</button></div>
   </div>`);
 
@@ -977,6 +984,7 @@ function openSettings() {
       save(); render(); back(); toast('Backup importiert');
     } catch { toast('Datei ist kein gültiges Backup'); }
   };
+  $('#sUpdate').onclick = (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Lade neu …'; checkForUpdate(); };
   $('#sReset').onclick = (e) => {
     const b = e.currentTarget;
     if (b.dataset.sure) {
@@ -1036,7 +1044,31 @@ if (!state.settings.apiKey && !localStorage.getItem('kalorien.welcomed')) {
   setTimeout(() => toast('Tipp: Kalorienziel & API-Schlüssel oben rechts einstellen'), 800);
 }
 
-// Offline-Fähigkeit
+// Offline-Fähigkeit & Updates
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    // iOS lädt Apps vom Home-Bildschirm beim Zurückkehren oft nicht neu → dann selbst nach Updates schauen
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+  // Neue Version ist aktiv → neu laden, aber nicht mitten in einer Eingabe
+  let hadController = !!navigator.serviceWorker.controller;
+  let reloadPending = false;
+  const reloadNow = () => { try { sessionStorage.setItem('kalorien.updated', '1'); } catch { /* egal */ } location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; } // allererste Installation: nichts zu tun
+    if (!layers.length && document.visibilityState === 'visible') reloadNow(); else reloadPending = true;
+  });
+  document.addEventListener('visibilitychange', () => { if (reloadPending && document.visibilityState === 'hidden') reloadNow(); });
+  if (sessionStorage.getItem('kalorien.updated')) {
+    sessionStorage.removeItem('kalorien.updated');
+    setTimeout(() => toast(`App aktualisiert (Version ${APP_VERSION})`), 600);
+  }
+}
+async function checkForUpdate() {
+  const reg = await navigator.serviceWorker?.getRegistration();
+  await reg?.update().catch(() => {});
+  // gespeicherte App-Dateien verwerfen (deine Einträge bleiben erhalten) und frisch laden
+  if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+  try { sessionStorage.setItem('kalorien.updated', '1'); } catch { /* egal */ }
+  location.reload();
 }
