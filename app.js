@@ -453,6 +453,7 @@ function setMode(m) {
   $$('.mode-body').forEach((el) => (el.hidden = el.dataset.for !== m));
   const cam = m === 'barcode' || m === 'photo';
   $('.cam').hidden = !cam;
+  addScreen.classList.toggle('nocam', !cam);
   $('.add-panel').classList.toggle('tall', !cam);
   $('#frame').classList.toggle('photo', m === 'photo');
   $('#laser').hidden = m !== 'barcode';
@@ -629,8 +630,21 @@ const MEAL_SCHEMA = {
     },
     confidence: { type: 'string', enum: ['hoch', 'mittel', 'niedrig'] },
     notes: { type: 'string', description: 'Ein bis zwei kurze Sätze: Annahmen oder was die Schätzung unsicher macht' },
+    questions: {
+      type: 'array',
+      description: '0 bis 3 Rückfragen, die die Schätzung deutlich genauer machen würden',
+      items: {
+        type: 'object',
+        properties: {
+          question: { type: 'string', description: 'Kurze Frage auf Deutsch, max. 8 Wörter' },
+          options: { type: 'array', items: { type: 'string' }, description: '2 bis 4 kurze Antworten, je max. 3 Wörter' },
+        },
+        required: ['question', 'options'],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ['items', 'confidence', 'notes'],
+  required: ['items', 'confidence', 'notes', 'questions'],
   additionalProperties: false,
 };
 const LABEL_SCHEMA = {
@@ -654,6 +668,11 @@ const MEAL_SYSTEM = `Du bist ein erfahrener Ernährungsberater und schätzt die 
 - Nutze typische Nährwerte aus deutschen Nährwertdatenbanken (z. B. BLS) und gängige Rezepturen.
 - Wenn die Person Zusatzinfos gibt, haben diese Vorrang vor deinem Eindruck vom Foto.
 - Ist kein Essen zu sehen, gib eine leere Liste zurück und sag es in notes.
+Rückfragen:
+- Stelle 0 bis 3 kurze Rückfragen, aber nur zu Dingen, die auf dem Foto nicht sicher zu erkennen sind und die Kalorien deutlich verändern: Portionsgröße, Zubereitung (Öl, Butter, frittiert), Art der Soße oder des Dressings, Vollfett oder fettarm, gesüßt oder ungesüßt, versteckte Zutaten (Käse, Speck, Nüsse), Getränk.
+- Jede Frage hat 2 bis 4 Antworten zum Antippen, kurz und eindeutig (z. B. "klein", "normal", "groß").
+- Ist alles gut erkennbar, stelle keine Fragen. Deine Schätzung gilt bis dahin für die wahrscheinlichste Antwort.
+- Hat die Person deine Rückfragen schon beantwortet, passe deine Schätzung an die Antworten an und stelle keine neuen Fragen.
 Antworte auf Deutsch, Namen kurz (max. 4 Wörter).`;
 const LABEL_SYSTEM = `Du liest Nährwerttabellen von Lebensmittelverpackungen ab.
 - Gib die Werte pro 100 g bzw. 100 ml zurück (Brennwert in kcal; steht nur kJ da, rechne kJ / 4,184).
@@ -662,13 +681,18 @@ const LABEL_SYSTEM = `Du liest Nährwerttabellen von Lebensmittelverpackungen ab
 - Ist keine Nährwerttabelle lesbar, setze found auf false, alle Zahlen auf 0 und erkläre es kurz in notes.`;
 
 let lastPhoto = null;
-async function askClaude(kind, dataUrl, hint) {
+async function askClaude(kind, dataUrl, ctx = {}) {
+  const { hint = '', answers = [], prev = null } = ctx;
   const { apiKey, model } = state.settings;
   const { Anthropic, betaJSONSchemaOutputFormat } = await import('./vendor/anthropic.js');
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
-  const text = kind === 'label'
-    ? 'Lies die Nährwerte von dieser Verpackung ab.'
-    : `Schätze die Nährwerte dieser Mahlzeit.${hint ? `\nZusatzinfo von mir: ${hint}` : ''}`;
+  let text = 'Lies die Nährwerte von dieser Verpackung ab.';
+  if (kind !== 'label') {
+    text = 'Schätze die Nährwerte dieser Mahlzeit.';
+    if (prev) text += `\nDeine erste Schätzung war: ${JSON.stringify(prev.items.map(({ name, grams, kcal }) => ({ name, grams, kcal })))}`;
+    if (answers.length) text += '\nMeine Antworten auf deine Rückfragen:\n' + answers.map((a) => `- ${a.question} → ${a.answer}`).join('\n');
+    if (hint) text += `\nZusatzinfo von mir: ${hint}`;
+  }
   const params = {
     model,
     max_tokens: 16000,
@@ -705,21 +729,22 @@ function needKey() {
   return true;
 }
 
-async function analyzePhoto(dataUrl, hint = '') {
+async function analyzePhoto(dataUrl, ctx = {}) {
   if (needKey()) return;
   lastPhoto = dataUrl;
-  const kind = photoKind;
+  const kind = ctx.kind || photoKind;
+  const refine = !!(ctx.answers?.length || ctx.hint);
   const body = openSheet(`<img class="photo-prev" src="${dataUrl}" alt="Aufgenommenes Foto">
-    <div class="loading">${sprite(AXOLOTL, 'load')}${kind === 'label' ? 'Lese Nährwerttabelle …' : 'Schätze Kalorien …'}</div>`);
+    <div class="loading">${sprite(AXOLOTL, 'load')}${kind === 'label' ? 'Lese Nährwerttabelle …' : refine ? 'Schätze genauer …' : 'Schätze Kalorien …'}</div>`);
   try {
-    const out = await askClaude(kind, dataUrl, hint);
+    const out = await askClaude(kind, dataUrl, ctx);
     if (!body.isConnected || lastPhoto !== dataUrl) return;
-    if (kind === 'label') showLabelResult(out, dataUrl); else showMealResult(out, dataUrl, hint);
+    if (kind === 'label') showLabelResult(out, dataUrl); else showMealResult(out, dataUrl, ctx);
   } catch (err) {
     if (!body.isConnected) return;
     openSheet(`<img class="photo-prev" src="${dataUrl}" alt=""><div class="err">${esc(err.message || 'Unbekannter Fehler')}</div>
       <div class="actions"><button class="btn primary wide" id="retry">Nochmal versuchen</button></div>`);
-    $('#retry').onclick = () => analyzePhoto(dataUrl, hint);
+    $('#retry').onclick = () => analyzePhoto(dataUrl, { ...ctx, kind });
   }
 }
 
@@ -755,7 +780,10 @@ function photoCutPercent(confidence) {
   return c === 'auto' ? (CUT_BY_CONFIDENCE[confidence] ?? 15) : Number(c) || 0;
 }
 
-function showMealResult(out, dataUrl, hint) {
+function showMealResult(out, dataUrl, ctx = {}) {
+  const hint = ctx.hint || '';
+  const questions = (out.questions || []).filter((q) => q.question && q.options?.length >= 2).slice(0, 3);
+  const picked = questions.map(() => null);
   const cut = photoCutPercent(out.confidence);
   const f = 1 - cut / 100;
   const items = out.items.filter((it) => it.grams > 0 || it.kcal > 0).map((it) => ({
@@ -763,9 +791,9 @@ function showMealResult(out, dataUrl, hint) {
     kcal: it.kcal * f, carbs_g: it.carbs_g * f, protein_g: it.protein_g * f, fat_g: it.fat_g * f,
   }));
   const body = openSheet(`
-    <img class="photo-prev" src="${dataUrl}" alt="">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-      <h2>Geschätzte Mahlzeit</h2><span class="conf ${esc(out.confidence)}">Sicherheit: ${esc(out.confidence)}</span>
+    <div class="est-head">
+      <img class="photo-thumb" src="${dataUrl}" alt="">
+      <div><h2>Geschätzte Mahlzeit</h2><span class="conf ${esc(out.confidence)}">Sicherheit: ${esc(out.confidence)}</span></div>
     </div>
     <div class="big-kcal"><b id="pKcal">0</b><span>kcal</span></div>
     ${cut ? `<p class="per100">${cut} % von der Schätzung abgezogen</p>` : ''}
@@ -774,6 +802,14 @@ function showMealResult(out, dataUrl, hint) {
       <div class="p"><b id="pP">0</b><small>Eiweiß</small></div>
       <div class="f"><b id="pF">0</b><small>Fett</small></div>
     </div>
+    ${questions.length ? `<div class="ask">
+      <p class="ask-title">Kurze Rückfragen für eine genauere Schätzung</p>
+      ${questions.map((q, i) => `<div class="ask-q"><b>${esc(q.question)}</b>
+        <div class="ask-opts">${q.options.slice(0, 4).map((o, j) => `<button class="chip" data-q="${i}" data-o="${j}" aria-pressed="false">${esc(o)}</button>`).join('')}</div></div>`).join('')}
+      <button class="btn primary wide" id="pRefine" disabled>Genauer schätzen</button>
+      <p class="ask-skip">Oder einfach überspringen und unten hinzufügen.</p>
+    </div>` : ''}
+    ${ctx.answers?.length ? `<p class="note">Berücksichtigt: ${esc(ctx.answers.map((a) => a.answer).join(', '))}</p>` : ''}
     <div id="pItems"></div>
     ${out.notes ? `<p class="note">${esc(out.notes)}</p>` : ''}
     <label class="form" style="margin:12px 0"><span style="font-size:14px;font-weight:700;color:var(--muted)">Stimmt was nicht? Ergänze es:</span>
@@ -810,7 +846,22 @@ function showMealResult(out, dataUrl, hint) {
   });
   drawItems();
 
-  $('#pRedo', body).onclick = () => analyzePhoto(dataUrl, $('#pHint', body).value.trim());
+  // Antworten antippen (pro Frage eine Antwort, nochmal tippen hebt sie auf)
+  const answers = () => questions.map((q, i) => (picked[i] == null ? null : { question: q.question, answer: q.options[picked[i]] })).filter(Boolean);
+  body.querySelector('.ask')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-q]'); if (!b) return;
+    const qi = +b.dataset.q, oi = +b.dataset.o;
+    picked[qi] = picked[qi] === oi ? null : oi;
+    $$(`[data-q="${qi}"]`, body).forEach((c) => { const on = picked[qi] === +c.dataset.o; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
+    $('#pRefine', body).disabled = !answers().length;
+  });
+  const redo = () => analyzePhoto(dataUrl, {
+    kind: 'meal', prev: ctx.prev || out,
+    answers: [...(ctx.answers || []), ...answers()],
+    hint: $('#pHint', body).value.trim(),
+  });
+  $('#pRefine', body)?.addEventListener('click', redo);
+  $('#pRedo', body).onclick = redo;
   $('#pAdd', body).onclick = () => {
     const meal = $('#pMeal', body).value;
     for (const it of items) {

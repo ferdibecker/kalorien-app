@@ -1,5 +1,5 @@
 // Service Worker: hält die App offline verfügbar. Bei Änderungen VERSION erhöhen.
-const VERSION = 'kalorien-v3';
+const VERSION = 'kalorien-v4';
 const SHELL = ['./', 'index.html', 'styles.css', 'pixel.css', 'app.js', 'sprites.js', 'manifest.webmanifest',
   'vendor/zxing.js', 'vendor/anthropic.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
