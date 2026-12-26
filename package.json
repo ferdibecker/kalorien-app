@@ -1,0 +1,15 @@
+{
+  "name": "kalorien-app",
+  "version": "1.0.0",
+  "description": "Persönlicher Kalorien-Tracker (PWA)",
+  "scripts": {
+    "vendor": "esbuild build/anthropic-entry.js --bundle --format=esm --minify --outfile=vendor/anthropic.js && esbuild build/zxing-entry.js --bundle --format=esm --minify --outfile=vendor/zxing.js",
+    "serve": "npx --yes http-server -c-1 -p 8080 ."
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@zxing/library": "^0.23.0",
+    "esbuild": "^0.28.2"
+  },
+  "private": true
+}

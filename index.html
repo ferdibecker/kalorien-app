@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kalorien</title>
+<meta name="description" content="Persönlicher Kalorien-Tracker mit Barcode-Scanner und Foto-Schätzung.">
+<meta name="theme-color" content="#1f9d5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kalorien">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="pixel.css">
+<script>try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem("kalorien.v1")).settings.theme||"gruen"}catch(e){document.documentElement.dataset.theme="gruen"}</script>
+</head>
+<body>
+
+<!-- ============ TAGEBUCH ============ -->
+<main id="home">
+  <header class="hero">
+    <div class="datebar">
+      <span class="hero-pet" id="heroPet"></span>
+      <button class="icon-btn" id="prevDay" aria-label="Vorheriger Tag"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="date-label" id="dateLabel">Heute</button>
+      <button class="icon-btn" id="nextDay" aria-label="Nächster Tag"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="icon-btn settings-btn" id="openSettings" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+
+    <div class="summary">
+      <div class="stat"><b id="eatenKcal">0</b><span>Gegessen</span></div>
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="ring-bg" cx="60" cy="60" r="52"/>
+          <circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"/>
+        </svg>
+        <div class="ring-text">
+          <b id="leftKcal">0</b>
+          <span id="leftLabel">kcal übrig</span>
+        </div>
+      </div>
+      <div class="stat"><b id="goalKcal">0</b><span>Ziel</span></div>
+    </div>
+
+    <div class="macros" id="macros"></div>
+  </header>
+
+  <section class="meals" id="meals"></section>
+
+  <section class="card week">
+    <span class="week-pet" id="weekPet"></span>
+    <h2>Letzte 7 Tage</h2>
+    <div class="week-bars" id="weekBars"></div>
+  </section>
+  <div class="bottom-space"></div>
+</main>
+
+<nav class="tabbar">
+  <button class="fab" id="fab" aria-label="Essen hinzufügen">
+    <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</nav>
+
+<!-- ============ HINZUFÜGEN (Kamera / Suche / Manuell) ============ -->
+<section class="screen" id="addScreen" hidden>
+  <div class="cam">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="cam-overlay">
+      <div class="cam-top">
+        <button class="round-btn" id="closeAdd" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <select id="addMeal" class="meal-pick" aria-label="Mahlzeit"></select>
+        <button class="round-btn" id="torchBtn" aria-label="Licht" hidden><svg viewBox="0 0 24 24"><path d="M9 2h6l-1 7h4l-8 13 2-9H8z"/></svg></button>
+      </div>
+      <div class="frame" id="frame"><i></i><i></i><i></i><i></i><div class="laser" id="laser"></div></div>
+      <p class="cam-hint" id="camHint">Halte den Strichcode in den Rahmen</p>
+      <div class="cam-msg" id="camMsg" hidden></div>
+    </div>
+  </div>
+
+  <div class="add-panel">
+    <div class="modes" role="tablist">
+      <button role="tab" data-mode="barcode" class="on">Barcode</button>
+      <button role="tab" data-mode="photo">Foto</button>
+      <button role="tab" data-mode="search">Suchen</button>
+      <button role="tab" data-mode="manual">Manuell</button>
+    </div>
+
+    <div class="mode-body" data-for="barcode">
+      <div class="row">
+        <input id="codeInput" inputmode="numeric" autocomplete="off" placeholder="Code eintippen, z. B. 4000417025005">
+        <button class="btn" id="codeGo">Suchen</button>
+      </div>
+      <label class="link-btn"><input type="file" accept="image/*" id="barcodeFile" hidden>Barcode aus Foto lesen</label>
+    </div>
+
+    <div class="mode-body" data-for="photo" hidden>
+      <div class="photo-kind">
+        <button class="chip on" data-kind="meal">Mahlzeit schätzen</button>
+        <button class="chip" data-kind="label">Nährwerttabelle lesen</button>
+      </div>
+      <div class="shutter-row">
+        <label class="side-btn"><input type="file" accept="image/*" id="photoFile" hidden>
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>Galerie</label>
+        <button class="shutter" id="shutter" aria-label="Foto aufnehmen"></button>
+        <span class="side-btn ghost"></span>
+      </div>
+    </div>
+
+    <div class="mode-body" data-for="search" hidden>
+      <div class="row">
+        <input id="searchInput" type="search" autocomplete="off" placeholder="Lebensmittel suchen …">
+      </div>
+      <div class="list" id="searchList"></div>
+    </div>
+
+    <div class="mode-body" data-for="manual" hidden>
+      <form id="manualForm" class="form">
+        <label>Name<input id="mName" required placeholder="z. B. Döner"></label>
+        <div class="grid2">
+          <label>Kalorien (kcal)<input id="mKcal" type="number" inputmode="decimal" min="0" step="any" required></label>
+          <label>Menge (g)<input id="mGrams" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>Kohlenhydrate (g)<input id="mCarbs" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>Eiweiß (g)<input id="mProtein" type="number" inputmode="decimal" min="0" step="any"></label>
+          <label>Fett (g)<input id="mFat" type="number" inputmode="decimal" min="0" step="any"></label>
+        </div>
+        <button class="btn primary wide" type="submit">Hinzufügen</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ============ BOTTOM SHEET (Produkt, Foto-Ergebnis, Eintrag, Einstellungen) ============ -->
+<div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+<section class="sheet" id="sheet" hidden role="dialog" aria-modal="true">
+  <div class="grabber"></div>
+  <div id="sheetBody"></div>
+</section>
+
+<div class="toast" id="toast" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
