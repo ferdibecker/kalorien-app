@@ -1,0 +1,65 @@
+# XcodeGen-Projektbeschreibung.  Erzeugen:  brew install xcodegen && xcodegen
+name: Reelfrei
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    # Eigene Team-ID eintragen (Xcode → Signing & Capabilities) oder hier setzen:
+    DEVELOPMENT_TEAM: ""
+targets:
+  Reelfrei:
+    type: application
+    platform: iOS
+    sources:
+      - path: Reelfrei
+      - path: GuardScript/reelguard.js
+        buildPhase: resources
+    info:
+      path: Reelfrei/Info.plist
+      properties:
+        CFBundleDisplayName: Reelfrei
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: Damit du in Instagram Fotos und Videos aufnehmen und teilen kannst.
+        NSMicrophoneUsageDescription: Damit beim Aufnehmen von Videos für Instagram Ton aufgezeichnet werden kann.
+        NSPhotoLibraryUsageDescription: Damit du Fotos und Videos aus deiner Mediathek in Instagram teilen kannst.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.reelfrei
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+  ReelfreiTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ReelfreiTests
+    dependencies:
+      - target: Reelfrei
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Reelfrei:
+    build:
+      targets:
+        Reelfrei: all
+        ReelfreiTests: [test]
+    test:
+      targets:
+        - ReelfreiTests

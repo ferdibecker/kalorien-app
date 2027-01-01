@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!-- Stark vereinfachte, selbst geschriebene Testseite. Sie bildet nur die Link-Struktur nach,
+     auf die der Filter reagiert (hrefs, <article>, <nav>) – kein Instagram-Markup. -->
+<html lang="de">
+<head><meta charset="utf-8"><title>Mock</title></head>
+<body>
+  <main id="main">
+    <section id="stories"><a href="/stories/anna.m/1/">Story Anna</a></section>
+
+    <article id="post-photo">
+      <header><a href="/anna.m/">anna.m</a></header>
+      <a href="/p/Cx9pQr7sTuV/">Foto</a>
+    </article>
+
+    <article id="post-followed-reel">
+      <header><a href="/ben.k/">ben.k</a></header>
+      <a href="/reel/FoLLoWeD001/">Reel von Ben</a>
+    </article>
+
+    <article id="post-suggested-reel">
+      <header><a href="/fremd/">fremd</a><span>Suggested for you</span><button>Follow</button></header>
+      <a href="/reel/SuGGeSTeD01/">Vorgeschlagenes Reel</a>
+    </article>
+
+    <article id="post-suggested-photo">
+      <header><a href="/fremd2/">fremd2</a><button>Folgen</button></header>
+      <a href="/p/SuGGPhoto01/">Vorgeschlagenes Foto</a>
+    </article>
+
+    <div id="carousel-wrap">
+      <div><span>Vorgeschlagene Reels</span></div>
+      <div id="carousel">
+        <a href="/reel/CaRouSeL001/">1</a>
+        <a href="/reel/CaRouSeL002/">2</a>
+        <a href="/reel/CaRouSeL003/">3</a>
+      </div>
+    </div>
+
+    <div id="dm-links">
+      <a id="link-dm-reel" href="/reel/FromDM00001/">Reel aus DM</a>
+      <a id="link-profile-reel" href="/ben.k/reel/ProFiLe0001/">Reel aus Profil</a>
+      <a id="link-profile-tab" href="/ben.k/reels/">Reels-Tab</a>
+    </div>
+  </main>
+
+  <nav id="bottom-nav" style="display:flex">
+    <div><a id="nav-home" href="/">Home</a></div>
+    <div><a id="nav-explore" href="/explore/">Suche</a></div>
+    <div id="nav-reels-item"><a id="nav-reels" href="/reels/">Reels</a></div>
+    <div><a id="nav-direct" href="/direct/inbox/">Nachrichten</a></div>
+    <div><a id="nav-profile" href="/ich/">Profil</a></div>
+  </nav>
+
+  <script>
+    // Winziger SPA-Router: Klicks auf interne Links -> pushState (wie eine Single-Page-App)
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest('a[href^="/"]');
+      if (!a || e.defaultPrevented) return;
+      e.preventDefault();
+      history.pushState({}, '', a.getAttribute('href'));
+    });
+  </script>
+</body>
+</html>

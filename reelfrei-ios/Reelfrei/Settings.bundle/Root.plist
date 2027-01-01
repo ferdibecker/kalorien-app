@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Immer aktiv</string>
+			<key>FooterText</key>
+			<string>Der Reels-Feed, der Reels-Tab unten, vorgeschlagene Reels im Feed, Reels in Explore und das Weiterwischen zu anderen Reels sind immer gesperrt. Reels, die dir jemand per Nachricht schickt, öffnen sich normal.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Reels per Nachricht</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Nach dem Ende zurück zum Chat</string>
+			<key>Key</key>
+			<string>returnAfterReelEnds</string>
+			<key>DefaultValue</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Strenger filtern</string>
+			<key>FooterText</key>
+			<string>Vorgeschlagene Beiträge werden über Texte wie „Vorgeschlagen für dich“ oder einen „Folgen“-Knopf erkannt. Das ist eine Heuristik und kann bei Änderungen an Instagram ungenau werden.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Alle Reels im Feed ausblenden</string>
+			<key>Key</key>
+			<string>hideAllFeedReels</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Vorgeschlagene Beiträge ausblenden</string>
+			<key>Key</key>
+			<string>hideSuggestedPosts</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Explore nur als Suche</string>
+			<key>Key</key>
+			<string>hideExploreGrid</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Lockerer (optional)</string>
+			<key>FooterText</key>
+			<string>„Einzelne Reels öffnen“ erlaubt es, ein Reel aus dem Feed oder einem Profil anzutippen. Weiterwischen zu anderen Reels bleibt auch dann gesperrt.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Einzelne Reels öffnen</string>
+			<key>Key</key>
+			<string>allowSingleReelsOutsideDM</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Reels-Tab in Profilen</string>
+			<key>Key</key>
+			<string>allowProfileReelsTab</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Konto</string>
+			<key>FooterText</key>
+			<string>Beim nächsten Öffnen der App wirst du abgemeldet, und Cookies, Verlauf und Cache der Instagram-Ansicht werden gelöscht. Die App speichert kein Passwort.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Abmelden &amp; Daten löschen</string>
+			<key>Key</key>
+			<string>resetWebsiteData</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
+	</array>
+</dict>
+</plist>

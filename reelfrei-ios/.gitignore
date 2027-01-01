@@ -1,0 +1,9 @@
+# von XcodeGen erzeugt
+Reelfrei.xcodeproj/
+Reelfrei/Info.plist
+# Xcode
+DerivedData/
+xcuserdata/
+*.xcuserstate
+build/
+node_modules/
